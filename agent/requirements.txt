@@ -1,0 +1,1 @@
+livekit-agents[openai,silero,turn-detector]~=1.4
