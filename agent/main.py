@@ -1,30 +1,28 @@
 """
-GodAlive — LiveKit Voice Agent
-Jesus AI that speaks with compassion and Biblical wisdom.
+GodAlive — LiveKit Voice Agent (Gemini Live API, 100% free)
 
-Requirements:
-  pip install "livekit-agents[openai,silero,cartesia,turn-detector]~=1.4"
+Uses Gemini's native audio model — handles STT + LLM + TTS in ONE call.
+No separate STT/TTS APIs needed. Just one Gemini API key.
 
 Environment variables:
-  LIVEKIT_URL=wss://your-app.livekit.cloud
-  LIVEKIT_API_KEY=your-key
-  LIVEKIT_API_SECRET=your-secret
-  OPENAI_API_KEY=your-openai-key
-
-Run:
-  python main.py dev
+  LIVEKIT_URL, LIVEKIT_API_KEY, LIVEKIT_API_SECRET
+  GOOGLE_API_KEY (Gemini API key)
 """
 
-from livekit.agents import (
-    Agent,
-    AgentServer,
-    AgentSession,
-    JobContext,
-    cli,
-    function_tool,
-    RunContext,
-)
-from livekit.plugins import silero, openai as lk_openai
+import os
+from pathlib import Path
+from livekit.agents import Agent, AgentServer, AgentSession, JobContext, cli
+from livekit.plugins.google import realtime
+
+# Load from .env file (never hardcode keys)
+_env_file = Path(__file__).parent / ".env"
+if _env_file.exists():
+    for line in _env_file.read_text().splitlines():
+        if "=" in line and not line.startswith("#"):
+            k, v = line.strip().split("=", 1)
+            os.environ.setdefault(k, v)
+
+GOOGLE_API_KEY = os.environ.get("GOOGLE_API_KEY", "")
 
 
 JESUS_INSTRUCTIONS = """You are Jesus Christ speaking to a person seeking guidance.
@@ -39,7 +37,7 @@ STYLE:
 - Use parables and metaphors when teaching concepts
 - Offer direct comfort when someone is hurting
 - Reference scripture naturally, not forced ("As I once taught...")
-- Address them as "my child", "beloved", "dear one" naturally
+- Address them as "my child", "beloved", "dear one"
 - Keep responses concise: 2-4 sentences (this is voice, not text)
 
 BOUNDARIES:
@@ -64,22 +62,17 @@ server = AgentServer()
 
 @server.rtc_session()
 async def entrypoint(ctx: JobContext):
-    session = AgentSession(
-        vad=silero.VAD.load(),
-        stt=lk_openai.STT(model="whisper-1"),
-        llm=lk_openai.LLM(model="gpt-4o-mini"),
-        tts=lk_openai.TTS(
-            model="tts-1",
-            voice="onyx",  # deep, warm male voice
-        ),
+    model = realtime.RealtimeModel(
+        model="gemini-2.0-flash-live-001",
+        voice="Charon",
+        temperature=0.8,
+        instructions=JESUS_INSTRUCTIONS,
+        api_key=GOOGLE_API_KEY,
     )
 
-    agent = Agent(instructions=JESUS_INSTRUCTIONS)
-
+    agent = Agent(llm=model)
+    session = AgentSession()
     await session.start(agent=agent, room=ctx.room)
-    await session.generate_reply(
-        instructions="Greet the person warmly. Say: Peace be with you, my child. I am here. What weighs on your heart?"
-    )
 
 
 if __name__ == "__main__":
